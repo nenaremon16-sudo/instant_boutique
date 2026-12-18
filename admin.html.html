@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>INSTANT BOUTIQUE | Admin Panel</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg:#FAF6F2; --surface:#FFF; --burgundy:#3D0C1D; --mid:#6E2538; --border:#E5D9CE; --muted:#765B63; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Plus Jakarta Sans',sans-serif; background:var(--bg); color:#2A161D; padding:24px; }
+    .wrap { max-width:1100px; margin:0 auto; }
+    h1,h2 { font-family:'Cormorant Garamond',serif; color:var(--burgundy); }
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:20px; margin-bottom:20px; }
+    .login-box { max-width:400px; margin:80px auto; }
+    .grid-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+    label { display:block; font-size:0.78rem; font-weight:600; margin-bottom:4px; }
+    input,select { width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:10px; font-family:inherit; }
+    button { background:var(--burgundy); color:#fff; border:none; padding:10px 16px; border-radius:10px; font-weight:600; cursor:pointer; }
+    button:hover { background:var(--mid); }
+    .btn-restore { background:#1F6E43; }
+    .btn-delete { background:#A63A50; }
+    .btn-secondary { background:#EFE7DF; color:var(--burgundy); }
+    .top-bar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
+    .items-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:16px; margin-top:14px; }
+    .item-card { border:1px solid var(--border); border-radius:14px; overflow:hidden; background:#fff; display:flex; flex-direction:column; }
+    .item-card img { width:100%; height:220px; object-fit:cover; background:#EFE7DF; }
+    .item-body { padding:12px; display:flex; flex-direction:column; gap:6px; flex:1; }
+    .status { font-size:0.72rem; font-weight:700; text-transform:uppercase; }
+    .actions { display:flex; gap:8px; margin-top:auto; padding-top:8px; }
+    .actions button { flex:1; font-size:0.78rem; padding:8px; }
+    .msg { font-size:0.84rem; color:var(--mid); margin-top:10px; word-break:break-word; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="loginView" class="card login-box">
+      <h1 style="font-size:2rem; margin-bottom:8px;">INSTANT BOUTIQUE</h1>
+      <p style="font-size:0.85rem; color:var(--muted); margin-bottom:16px;">Admin Sign In</p>
+      <div style="margin-bottom:12px;"><label>Email</label><input type="email" id="adminEmail" autocomplete="username" /></div>
+      <div style="margin-bottom:14px;"><label>Password</label><input type="password" id="adminPassword" autocomplete="current-password" /></div>
+      <button id="loginBtn" style="width:100%;">Sign In</button>
+      <div class="msg" id="loginMsg"></div>
+    </div>
+
+    <div id="dashboardView" style="display:none;">
+      <div class="top-bar">
+        <div>
+          <h1 style="font-size:2.2rem;">Store Admin Panel</h1>
+          <span id="adminUserLabel" style="font-size:0.82rem; color:var(--muted);"></span>
+        </div>
+        <div style="display:flex; gap:10px;">
+          <button class="btn-secondary" id="seedBtn">Seed 7 Initial Pieces</button>
+          <button class="btn-delete" id="logoutBtn">Sign Out</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 style="font-size:1.6rem; margin-bottom:12px;">Add New 1-of-1 Piece</h2>
+        <div class="grid-form">
+          <div><label>Name *</label><input type="text" id="pName" placeholder="Short White Jacket" /></div>
+          <div>
+            <label>Category *</label>
+            <select id="pCat">
+              <option value="Tops & Knitwear">Tops & Knitwear</option>
+              <option value="Bottoms">Bottoms</option>
+              <option value="Outerwear">Outerwear</option>
+            </select>
+          </div>
+          <div><label>Color *</label><input type="text" id="pColor" placeholder="White" /></div>
+          <div><label>Size *</label><input type="text" id="pSize" placeholder="S / L / Curve XL" /></div>
+          <div><label>Price (EGP) *</label><input type="number" id="pPrice" placeholder="420" /></div>
+          <div><label>Direct Image URL *</label><input type="url" id="pImage" placeholder="https://i.postimg.cc/..." /></div>
+        </div>
+        <button id="addProductBtn" style="margin-top:14px;">Publish to Store</button>
+        <div class="msg" id="addMsg"></div>
+      </div>
+
+      <div class="card">
+        <h2 style="font-size:1.6rem;">Sold / Hidden Pieces (Restore to Store)</h2>
+        <div class="items-grid" id="soldGrid"></div>
+      </div>
+
+      <div class="card">
+        <h2 style="font-size:1.6rem;">Available Pieces</h2>
+        <div class="items-grid" id="availableGrid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {
+      getFirestore, collection, onSnapshot, addDoc, doc, updateDoc, deleteDoc, setDoc, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyDAKr84M_o_M4dZ-mDCQm4wle-WI6uByCk",
+      authDomain: "instant-5580f.firebaseapp.com",
+      projectId: "instant-5580f",
+      storageBucket: "instant-5580f.firebasestorage.app",
+      messagingSenderId: "751978526991",
+      appId: "1:751978526991:web:5ffbc61d1e5c793ee6a67a",
+      measurementId: "G-5ZVC1V50Z6"
+    };
+
+    const INITIAL_PRODUCTS = [
+      { id: "skirt-white-s", name: "White Fluffy Faux Fur Mini Skirt", category: "Bottoms", color: "White", size: "S", price: 285, image: "https://i.postimg.cc/TwqNjqLC/photo-2026-12-16-01-07-34.jpg" },
+      { id: "cardigan-white-l", name: "White V-Neck Button Knit Cardigan", category: "Tops & Knitwear", color: "White", size: "L", price: 475, image: "https://i.postimg.cc/tTtvdtZr/photo-2026-12-16-01-07-30.jpg" },
+      { id: "hoodie-pink-curvexl", name: "Pink Lip Graphic Fleece Hoodie", category: "Tops & Knitwear", color: "Pink", size: "Curve XL", price: 420, image: "https://i.postimg.cc/85BXdBJX/photo-2026-12-16-01-07-29-(2).jpg" },
+      { id: "sweater-blue-xl", name: "Royal Blue Oversized Knit Sweater", category: "Tops & Knitwear", color: "Royal Blue", size: "XL", price: 399, image: "https://i.postimg.cc/0QdXGdMH/photo-2026-12-16-01-07-29.jpg" },
+      { id: "leggings-black-l", name: "Black Fleece-Lined Thermal Leggings", category: "Bottoms", color: "Black", size: "L", price: 310, image: "https://i.postimg.cc/Hx4v04cN/photo-2026-12-16-01-07-28.jpg" },
+      { id: "jacket-black-s", name: "Black Glossy Cropped Puffer Jacket", category: "Outerwear", color: "Black", size: "S", price: 465, image: "https://i.postimg.cc/vBL27Lgj/photo-2026-12-16-01-07-27.jpg" },
+      { id: "jacket-white-short-s", name: "Short White Jacket", category: "Outerwear", color: "White", size: "S", price: 420, image: "https://i.postimg.cc/MTb30bMg/photo-2026-12-16-01-07-26.jpg" }
+    ];
+
+    const app = initializeApp(FIREBASE_CONFIG);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    let unsubscribeProducts = null;
+
+    document.getElementById("loginBtn").addEventListener("click", async () => {
+      const email = document.getElementById("adminEmail").value.trim();
+      const pass = document.getElementById("adminPassword").value;
+      const msg = document.getElementById("loginMsg");
+      if (!email || !pass) {
+        msg.textContent = "Please enter both email and password.";
+        return;
+      }
+      msg.textContent = "Signing in...";
+      try {
+        await signInWithEmailAndPassword(auth, email, pass);
+        msg.textContent = "";
+      } catch (e) {
+        console.error("Admin sign-in error:", e);
+        msg.textContent = `Sign-in failed (${e.code || "unknown"}): ${e.message || "Check email and password."}`;
+      }
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", () => signOut(auth));
+
+    document.getElementById("seedBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("seedBtn");
+      btn.disabled = true;
+      try {
+        for (const p of INITIAL_PRODUCTS) {
+          await setDoc(doc(db, "products", p.id), {
+            name: p.name, category: p.category, color: p.color,
+            size: p.size, price: p.price, image: p.image, status: "available"
+          }, { merge: true });
+        }
+        alert("Seeded all 7 initial pieces into Firestore.");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("addProductBtn").addEventListener("click", async () => {
+      const name = document.getElementById("pName").value.trim();
+      const category = document.getElementById("pCat").value;
+      const color = document.getElementById("pColor").value.trim();
+      const size = document.getElementById("pSize").value.trim();
+      const price = Number(document.getElementById("pPrice").value);
+      const image = document.getElementById("pImage").value.trim();
+      const msg = document.getElementById("addMsg");
+
+      if (!name || !color || !size || !price || !image) {
+        msg.textContent = "Please fill all required fields.";
+        return;
+      }
+      await addDoc(collection(db, "products"), {
+        name, category, color, size, price, image,
+        status: "available", createdAt: serverTimestamp()
+      });
+      ["pName", "pColor", "pSize", "pPrice", "pImage"].forEach(id => document.getElementById(id).value = "");
+      msg.textContent = "Product published to store.";
+    });
+
+    function renderLists(items) {
+      const sold = items.filter(i => i.status === "sold");
+      const avail = items.filter(i => (i.status || "available") === "available");
+
+      const cardHTML = (p, isSold) => `
+        <div class="item-card">
+          <img src="${p.image}" alt="${p.name}" onerror="this.style.opacity='0.2'" />
+          <div class="item-body">
+            <span class="status" style="color:${isSold ? '#A63A50' : '#1F6E43'}">${isSold ? 'Sold / Hidden' : 'Available'}</span>
+            <strong>${p.name}</strong>
+            <span style="font-size:0.8rem;color:var(--muted);">Size: ${p.size} • ${p.price} EGP</span>
+            <div class="actions">
+              ${isSold ? `<button class="btn-restore" data-restore="${p.id}">Restore</button>` : `<button class="btn-secondary" data-hide="${p.id}">Mark Sold</button>`}
+              <button class="btn-delete" data-del="${p.id}">Delete</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById("soldGrid").innerHTML = sold.length ? sold.map(p => cardHTML(p, true)).join("") : `<p style="color:var(--muted);">No sold pieces right now.</p>`;
+      document.getElementById("availableGrid").innerHTML = avail.length ? avail.map(p => cardHTML(p, false)).join("") : `<p style="color:var(--muted);">No available pieces right now.</p>`;
+    }
+
+    document.getElementById("dashboardView").addEventListener("click", async (e) => {
+      const restoreId = e.target.dataset.restore;
+      const hideId = e.target.dataset.hide;
+      const delId = e.target.dataset.del;
+      if (restoreId) await updateDoc(doc(db, "products", restoreId), { status: "available" });
+      if (hideId) await updateDoc(doc(db, "products", hideId), { status: "sold", soldAt: serverTimestamp() });
+      if (delId && confirm("Delete this piece permanently?")) await deleteDoc(doc(db, "products", delId));
+    });
+
+    onAuthStateChanged(auth, (user) => {
+      if (unsubscribeProducts) { unsubscribeProducts(); unsubscribeProducts = null; }
+      if (user) {
+        document.getElementById("loginView").style.display = "none";
+        document.getElementById("dashboardView").style.display = "block";
+        document.getElementById("adminUserLabel").textContent = `Signed in as ${user.email}`;
+        unsubscribeProducts = onSnapshot(collection(db, "products"), (snap) => {
+          renderLists(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        });
+      } else {
+        document.getElementById("loginView").style.display = "block";
+        document.getElementById("dashboardView").style.display = "none";
+      }
+    });
+  </script>
+</body>
+</html>
